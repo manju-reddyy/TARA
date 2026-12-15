@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use TARA, please cite it as below."
+title: "TARA: Trustworthy Agentic Risk Authorization"
+abstract: "A model-agnostic authorization layer that checks each consequential action of an AI agent against explicit policy and, where required, independent human approval bound to the exact operation, before the action runs."
+type: software
+authors:
+  - family-names: "Katha"
+    given-names: "Sai Manjunath Reddy"
+version: 0.2.0
+date-released: 2026-12-14
+license: Apache-2.0
+repository-code: "https://github.com/manju-reddyy/TARA"
+url: "https://manju-reddyy.github.io/TARA/"
+keywords:
+  - ai-agents
+  - authorization
+  - security
+  - human-in-the-loop
+  - model-context-protocol

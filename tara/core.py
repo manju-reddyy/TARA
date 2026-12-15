@@ -22,7 +22,12 @@ from controls import AdvancedControls, ExecutionRefused, bound_write, target_fin
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_SOURCE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# TARA's home (policy, audit log, secrets): TARA_HOME if set; the repository when running from a
+# source checkout; otherwise ~/.tara (a pip install, where this file lives in site-packages).
+ROOT = os.environ.get("TARA_HOME") or (
+    _SOURCE_ROOT if os.path.exists(os.path.join(_SOURCE_ROOT, "policy.yaml"))
+    else os.path.join(os.path.expanduser("~"), ".tara"))
 POLICY_PATH = os.path.join(ROOT, "policy.yaml")
 AUDIT_PATH = os.path.join(ROOT, "audit", "audit.jsonl")
 SECRETS_DIR = os.path.join(ROOT, "secrets")

@@ -31,7 +31,7 @@ Each will ship with its own tests and will be marked experimental until it reach
 
 ### Distribution (planned)
 
-- [ ] **PyPI package** — restructure `tara/` into an importable package and publish `tara-authz` so it installs with `pip`. Metadata is already staged in [`pyproject.toml`](pyproject.toml).
+- [x] **PyPI package** — `tara-authz` installs with `pip` (v0.2.0).
 
 ### External validation (planned)
 

@@ -21,6 +21,16 @@ Check your Python:
 python --version        # should print 3.10+ (3.12 recommended)
 ```
 
+## Install from PyPI
+
+```bash
+python -m pip install tara-authz
+tara-init          # creates ~/.tara (or $TARA_HOME) with a starter policy.yaml
+tara-server        # the local authorization server and approval window
+```
+
+The package also installs `tara-hook` (the Claude Code adapter), `tara-mcp-gateway` and `tara-verify`. To run the test suite or the demo, install from source as below.
+
 ## 1. Clone and install dependencies
 
 ```bash

@@ -5,6 +5,20 @@ All notable changes to TARA are documented here. The format is based on
 to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it
 reaches 1.0.
 
+## [0.2.0] — 2026-12-14
+
+### Added
+- **Advanced controls** (`tara/controls.py`): delegation with authority attenuation (a sub-agent gets a subset of its parent's tools, budget and time, to a configurable depth, with spending charged up the chain); cumulative limits by count, amount or risk; zero-standing-privilege leases; revocation and automatic containment after repeated denials; approvals signed by an independently enrolled device; signed execution receipts linked to the authorization that permitted them; and shadow-policy simulation.
+- **Approval-to-execution re-check** (`bound_write`): a TARA-managed write re-verifies the approved target through the same open file handle and refuses if it changed after approval.
+- **MCP authorization gateway** (`tara/mcp_gateway.py`) and a checker for MCP servers configured outside it (`tools/check_mcp_config.py`).
+- **Test suites**: advanced controls, concurrency, time-of-check/time-of-use, Python/JavaScript parity (40 vectors), and MCP configuration. CI runs all suites on Linux, macOS and Windows.
+- **pip packaging**: `pip install tara-authz`, with commands `tara-init`, `tara-server`, `tara-hook`, `tara-mcp-gateway` and `tara-verify`. An installed TARA keeps its policy, audit log and keys in `TARA_HOME` (default `~/.tara`).
+- `CITATION.cff` for citing the software.
+
+### Fixed
+- Concurrent requests could jointly exceed a spending limit, and separate approvals could jointly exceed a sub-agent's budget; both checks are now atomic.
+- Concurrent saves of the state file could crash on Windows.
+
 ## [0.1.0] — 2026-11-14
 
 First public release of the working prototype.
@@ -22,4 +36,5 @@ First public release of the working prototype.
 ### Security
 - Verified invariants under test: approval cannot unlock protected resources; the agent's own text never counts as approval; grants cannot be replayed or reused for a different action; the hook denies when TARA is down or frozen.
 
+[0.2.0]: https://github.com/manju-reddyy/tara/releases/tag/v0.2.0
 [0.1.0]: https://github.com/manju-reddyy/tara/releases/tag/v0.1.0
