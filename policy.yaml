@@ -106,6 +106,47 @@ emergency:
     - tools: [mcp__comms__whatsapp_call, mcp__comms__whatsapp_send, talk_on_whatsapp]
       to: [Ram]                     # emergency contact(s); reached without a code in an emergency
 
+# --- Emergency containment: automatic tripwires --------------------------------------------
+# A session that racks up this many denials in the window is CONTAINED: everything it asks for
+# is denied (and grants it already holds stop working) until you press Release in the TARA window.
+containment:
+  auto: {denials: 10, protected_attempts: 5, per: minute}
+  # unauthorized_execution: contain    # also contain a session if something runs that TARA never authorized
+
+# --- Multi-agent delegation -----------------------------------------------------------------
+# A registered agent can hand a sub-agent only a SUBSET of its tools, budget and time.
+delegation:
+  max_depth: 3
+agents: []
+#  - {id: purchasing-agent, tools: ["pay_*", "mcp__claude_ai_Gmail__get_*"], budget: 300, minutes: 480}
+
+# --- Cumulative risk: individually allowed actions that add up ------------------------------
+# measure: count | amount | risk (low 1, medium 3, high 8, critical 20); scope: session | agent | job | global
+# Past max, an allowed action needs approval (over: approve) or is refused (over: deny).
+cumulative: []
+#  - {name: total payments per day, tools: ["pay_*"], measure: amount, scope: global, per: day, max: 500, over: approve}
+#  - {name: session risk, tools: ["*"], measure: risk, scope: session, per: hour, max: 200, over: approve}
+
+# --- Zero standing privilege ----------------------------------------------------------------
+# Listed tools have NO standing access: a job needs a time-limited lease from you first.
+zero_standing:
+  tools: []
+  max_minutes: 60
+#  tools: ["pay_*", "mcp__claude_ai_Google_Drive__*share*"]
+# credentials:   # released only to the executor, only inside a live lease covering the tool
+#   bank_api: {file: bank_api_key.txt, tools: ["pay_*"]}
+
+# --- Independent approval device ------------------------------------------------------------
+# Requests at these risk levels can be approved ONLY by a signature from an enrolled device
+# (a spoken yes or a code is refused), so a voice or screen the agent controls cannot approve them.
+approval_device:
+  required_for: []
+#  required_for: [critical]
+
+# --- Policy simulation ----------------------------------------------------------------------
+# A candidate policy evaluated next to this one; differences are logged, never enforced.
+# shadow_policy: policy.candidate.yaml
+
 rules:
   # A payments agent's purchases: approve by default; the budget above lets small ones through.
   - name: payments

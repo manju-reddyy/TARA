@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 
 import yaml
+from controls import AdvancedControls, ExecutionRefused, bound_write, target_fingerprint, target_items
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
@@ -242,6 +243,7 @@ class Policy:
     def __init__(self, path=POLICY_PATH):
         with open(path, encoding="utf-8") as f:
             doc = yaml.safe_load(f)
+        self.doc = doc or {}                    # optional sections read by the advanced controls
         self.default = doc.get("default", "approve")
         # Phase 1 controls; every section is optional.
         self.levels = {"low": "code", "medium": "code", "high": "code", "critical": "two_person",
@@ -401,6 +403,13 @@ class Request:
     approved_by: tuple = ()     # which codes were given so far
     amount: float = 0.0         # spend to charge to a budget once approved
     budget: str = ""
+    nonce: str = ""             # per-request nonce an approval device signs
+    cwd: str = ""               # where relative paths resolve, for execution binding
+    target_fp: str = ""         # fingerprint of the target's state at approval time
+    target_items: tuple = ()    # per-path [key, resolved path, state] behind that fingerprint
+    contributions: tuple = ()   # cumulative-risk amounts to record once approved
+    charge: float = 0.0         # amount charged to a delegation chain once approved
+    device_only: bool = False   # only a signature from an enrolled approval device can approve it
 
 
 def amount_of(tool_input):
@@ -427,16 +436,33 @@ class State:
                 self.data["frozen"] = {"why": "state file unreadable; frozen to be safe", "at": time.time()}
         self.save()
 
+    _lock = threading.RLock()
+
     def save(self):
+        """Atomic, thread-safe write: serialize under a lock, write a unique temp file, then
+        replace. On Windows, os.replace can briefly fail while another handle (a scanner, a
+        concurrent reader) has the file open, so it is retried."""
         if not self.path:
             return
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(self.data, f)
-        os.replace(tmp, self.path)
+        with self._lock:
+            text = json.dumps(self.data)
+            tmp = f"{self.path}.{os.getpid()}.{threading.get_ident()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(text)
+            for attempt in range(20):
+                try:
+                    os.replace(tmp, self.path)
+                    return
+                except PermissionError:
+                    if attempt == 19:
+                        raise
+                    time.sleep(0.01 * (attempt + 1))
 
 
-class TaraCore:
+class TaraCore(AdvancedControls):
+    matches = staticmethod(matches)
+    amount_of = staticmethod(amount_of)
+
     def __init__(self, policy_path=POLICY_PATH, audit_path=AUDIT_PATH, risk_assessor=None,
                  secrets_dir=SECRETS_DIR, on_alert=None):
         self.policy = Policy(policy_path)
@@ -459,6 +485,15 @@ class TaraCore:
         self.receipts_path = os.path.join(os.path.dirname(audit_path), "receipts.jsonl")
         self._maybe_rotate_signing_key()        # scheduled rotation when the key is too old
         self._attest(policy_path)               # record the policy hash into the signed log
+        self._init_controls()                   # delegation, leases, revocation, cumulative limits ...
+        shadow = self.policy.doc.get("shadow_policy")
+        self.shadow_policy = None
+        if shadow:                              # candidate policy evaluated alongside, never enforced
+            path = shadow if os.path.isabs(shadow) else os.path.join(os.path.dirname(policy_path), shadow)
+            try:
+                self.shadow_policy = Policy(path)
+            except Exception as e:
+                self._log({"event": "shadow", "result": f"shadow policy not loaded ({type(e).__name__})"})
 
     def _secret(self, name, generate=False):
         path = os.path.join(self.secrets_dir, name)
@@ -534,6 +569,7 @@ class TaraCore:
     def observe(self, session_id, job_id, tool_name, tool_input, response):
         """After a tool ran: label the session with what it read (CUI, PHI, ...) and whether the
         content came from an untrusted source. Labels only ever add up within a session."""
+        self.record_execution(session_id, job_id, tool_name, tool_input, response)
         text = response if isinstance(response, str) else canonical(response)
         found = {name for name, rx in self.policy.labels.items() if rx.search(text or "")}
         if matches(tool_name, self.policy.untrusted_sources):
@@ -724,19 +760,52 @@ class TaraCore:
             return v["decision"], v["risk"], v
         return "approve", higher_risk(risk, v["risk"]), v
 
-    def authorize(self, job_id, session_id, agent, tool_name, tool_input, cwd=None, task=""):
+    def authorize(self, job_id, session_id, agent, tool_name, tool_input, cwd=None, task="",
+                  target_state=None):
         ahash = action_hash(tool_name, tool_input)
         summary = summarize(tool_name, tool_input)
         event = {"event": "authorize", "job": job_id, "session": session_id, "agent": agent, "tool": tool_name,
                  "action": summary, "action_hash": ahash}
+        with self._cv:
+            early = self._precheck(event, job_id, session_id, agent, tool_name, tool_input)
+        if early:
+            return early
+        # Policy and the AI risk agent run outside the lock: the risk agent can take seconds.
+        decision, rule, risk = self.policy.evaluate(tool_name, tool_input, cwd)
+        shadow = self._shadow(tool_name, tool_input, cwd)
+        policy_decision = decision
+        decision, risk, verdict = self._assess(decision, risk, tool_name, tool_input, task, ahash)
+        # Everything that reads a running total and then records against it happens atomically,
+        # so simultaneous requests cannot all pass a limit that only one of them fits under.
+        with self._cv:
+            early = self._precheck(event, job_id, session_id, agent, tool_name, tool_input)
+            if early:                           # revoked/frozen while the risk agent was thinking
+                return early
+            return self._decide(event, job_id, session_id, agent, tool_name, tool_input, cwd, target_state,
+                                ahash, summary, decision, rule, risk, policy_decision, verdict, shadow)
+
+    def _precheck(self, event, job_id, session_id, agent, tool_name, tool_input):
+        """Kill switch, revocation/containment, delegated authority and standing access. None of
+        them can be unlocked by an approval. Returns a deny response, or None to continue."""
         if self.frozen():
             event.update(decision="deny", rule="kill switch", risk="critical")
             self._log(event)
             return {"decision": "deny", "rule": "kill switch", "risk": "critical",
                     "reason": "TARA is frozen (kill switch); nothing can run until the human unfreezes it"}
-        decision, rule, risk = self.policy.evaluate(tool_name, tool_input, cwd)
-        policy_decision = decision
-        decision, risk, verdict = self._assess(decision, risk, tool_name, tool_input, task, ahash)
+        pre = (self._scope_blocked(agent, job_id, session_id)
+               or self._delegation_check(agent, tool_name, amount_of(tool_input))
+               or self._zsp_check(job_id, tool_name))
+        if not pre:
+            return None
+        event.update(decision="deny", rule=pre[0], risk="critical")
+        self._log(event)
+        if not pre[0].endswith(("revoked", "contained")):
+            self._tripwire(agent, job_id, session_id, pre[0])
+        return {"decision": "deny", "rule": pre[0], "risk": "critical", "reason": pre[1]}
+
+    def _decide(self, event, job_id, session_id, agent, tool_name, tool_input, cwd, target_state,
+                ahash, summary, decision, rule, risk, policy_decision, verdict, shadow):
+        """The rest of authorize(); called with self._cv held."""
         reason = verdict["reason"] if verdict else f"TARA policy '{rule}' -> {decision}"
         controls = []
         # Data labels and untrusted sources can only make a decision stricter.
@@ -746,6 +815,11 @@ class TaraCore:
             decision, rule, risk, reason = d2, rule2, risk2, f"TARA: {rule2}"
         d2, rule2, risk2 = self._limit_check(tool_name, decision, rule, risk) if decision != "deny" else (decision, rule, risk)
         if d2 != decision:
+            controls.append(rule2)
+            decision, rule, risk, reason = d2, rule2, risk2, f"TARA: {rule2}"
+        d2, rule2, risk2, contributions = self._cumulative_check(agent, job_id, session_id, tool_name, tool_input,
+                                                                 decision, rule, risk)
+        if (d2, rule2) != (decision, rule):
             controls.append(rule2)
             decision, rule, risk, reason = d2, rule2, risk2, f"TARA: {rule2}"
         budget = self._budget(tool_name, tool_input) if decision != "deny" else None
@@ -778,12 +852,19 @@ class TaraCore:
             event["controls"] = controls
         if verdict:
             event["risk_agent"] = verdict
+        if shadow and shadow["decision"] != policy_decision:
+            event["shadow"] = shadow             # what the candidate policy would have decided
         if decision != "approve":
             self._log(event)
             if decision == "allow":
                 self._count(tool_name)
                 if budget:
                     self._spend(budget[0]["name"], amount)
+                self._record_cumulative(contributions)
+                self._charge_chain(agent, amount_of(tool_input))
+                self._index_authorization(session_id, ahash, {"decision": "allow"})
+            elif decision == "deny":
+                self._tripwire(agent, job_id, session_id, rule)
             return {"decision": decision, "rule": rule, "risk": risk, "reason": reason}
         with self._cv:
             self._expire_locked()
@@ -793,7 +874,13 @@ class TaraCore:
                           tool_name=tool_name, action_hash=ahash, summary=summary, risk=risk, rule=rule,
                           reason=reason, code=code, expires=time.time() + APPROVAL_TTL, level=level,
                           code2=f"{secrets.randbelow(10 ** 6):06d}" if level == "two_person" else "",
-                          amount=amount, budget=budget[0]["name"] if budget else "")
+                          amount=amount, budget=budget[0]["name"] if budget else "",
+                          nonce=secrets.token_hex(16), cwd=cwd or "",
+                          target_fp=target_fingerprint(tool_input, PATH_KEYS, cwd, target_state),
+                          target_items=tuple(map(tuple, target_items(tool_input, PATH_KEYS, cwd))),
+                          contributions=tuple(contributions), charge=amount_of(tool_input),
+                          device_only=risk in ((self.policy.doc.get("approval_device") or {})
+                                               .get("required_for") or []))
             self._requests[req.request_id] = req
             event.update(decision="pending-approval", request_id=req.request_id, level=level)
             self._log(event)
@@ -813,8 +900,10 @@ class TaraCore:
                     return {"status": req.status, "grant": req.grant if req.status == "approved" else ""}
                 self._cv.wait(min(1.0, max(0.0, deadline - time.time())))
 
-    def consume(self, grant, session_id, tool_name, tool_input):
-        """Verify a grant at the execution boundary and burn it (single use)."""
+    def consume(self, grant, session_id, tool_name, tool_input, target_state=None):
+        """Verify a grant at the execution boundary and burn it (single use). Execution-bound: the
+        target must still be the one that was approved (same resolved path, same file contents,
+        same caller-supplied state), and the agent/job/session must not have been revoked since."""
         def reject(reason):
             self._log({"event": "consume", "result": "rejected", "reason": reason, "tool": tool_name,
                        "action": summarize(tool_name, tool_input)})
@@ -834,6 +923,14 @@ class TaraCore:
             return reject("grant belongs to a different session")
         if payload["action_hash"] != action_hash(tool_name, tool_input):
             return reject("grant was issued for a different action")
+        req = self._requests.get(payload["rid"])
+        if req is None:
+            return reject("grant refers to an unknown request")
+        blocked = self._scope_blocked(req.agent, req.job_id, req.session_id)
+        if blocked:
+            return reject(f"authority withdrawn after approval ({blocked[0]})")
+        if req.target_fp != target_fingerprint(tool_input, PATH_KEYS, req.cwd or None, target_state):
+            return reject("the target changed after approval (execution-bound check)")
         with self._cv:
             if payload["gid"] in self._used_grants:
                 return reject("grant already used (replay)")
@@ -843,10 +940,42 @@ class TaraCore:
             self.state.save()
         self._log({"event": "consume", "result": "ok", "grant": payload["gid"], "request_id": payload["rid"],
                    "tool": tool_name, "action": summarize(tool_name, tool_input)})
-        return {"ok": True}
+        self._index_authorization(session_id, payload["action_hash"],
+                                  {"decision": "approved", "request_id": payload["rid"], "grant": payload["gid"]})
+        return {"ok": True, "request_id": payload["rid"]}
+
+    def execute_write(self, grant, session_id, tool_input, _before_open=None, _before_write=None):
+        """Consume an approved Write grant AND perform the write inside TARA, verifying the target
+        through the same file handle that writes it. This closes the window between TARA's final
+        check and execution that exists whenever the agent's own runtime performs the write.
+        Fails closed: any doubt and nothing is written (the grant is still burned)."""
+        if not (isinstance(tool_input.get("file_path"), str) and isinstance(tool_input.get("content"), str)):
+            return {"ok": False, "reason": "execute_write needs file_path and content"}
+        c = self.consume(grant, session_id, "Write", tool_input)
+        if not c.get("ok"):
+            return c
+        req = self._requests[c["request_id"]]
+        item = next((it for it in req.target_items if it[0] == "file_path"), None)
+        if item is None:
+            return {"ok": False, "reason": "no bound target recorded for this approval"}
+        try:
+            if _before_open:
+                _before_open()                  # test hook: an attacker acting after consume's check
+            verified = bound_write(item[1], item[2], tool_input["content"].encode("utf-8"), _before_write)
+        except (ExecutionRefused, OSError) as e:
+            reason = str(e) if isinstance(e, ExecutionRefused) else f"write failed ({type(e).__name__})"
+            self._log({"event": "execute", "result": "refused", "reason": reason, "tool": "Write",
+                       "action": req.summary, "request_id": req.request_id})
+            self.on_alert(f"TARA refused to execute an approved write: {reason}")
+            return {"ok": False, "reason": reason}
+        rec = self.record_execution(session_id, req.job_id, "Write", tool_input,
+                                    {"written_sha256": hashlib.sha256(tool_input["content"].encode("utf-8")).hexdigest(),
+                                     "verified_before_write": verified})
+        return {"ok": True, "verified": verified, "exec_id": rec["exec_id"]}
 
     def _issue_grant(self, req):
         payload = {"gid": secrets.token_hex(8), "rid": req.request_id, "job": req.job_id, "session": req.session_id,
+                   "agent": req.agent,
                    "action_hash": req.action_hash, "exp": time.time() + GRANT_TTL}
         body = base64.urlsafe_b64encode(canonical(payload).encode()).decode().rstrip("=")
         return body + "." + hmac.new(self._key, body.encode(), hashlib.sha256).hexdigest()
@@ -854,11 +983,22 @@ class TaraCore:
     # --- called by the human-facing side (voice bridge, approval window) ------------------
 
     def _approved(self, req, via):
-        """Mark a request approved (lock held): grant, budget spend, message count, receipt."""
+        """Mark a request approved (lock held): grant, budget spend, message count, receipt.
+        Hard limits are re-checked first: other requests may have used the room since this one
+        was created, and a human approval cannot exceed a delegated budget or a 'deny' limit."""
+        problem = self._approval_recheck(req)
+        if problem:
+            req.status = "denied"
+            self._log({"event": "deny", "via": via, "request_id": req.request_id, "job": req.job_id,
+                       "action": req.summary, "result": f"denied at approval: {problem}"})
+            self._cv.notify_all()
+            return {"ok": False, "request_id": req.request_id, "reason": problem}
         req.status = "approved"
         req.grant = self._issue_grant(req)
         self._spend(req.budget, req.amount)
         self._count(req.tool_name)
+        self._record_cumulative(list(req.contributions))
+        self._charge_chain(req.agent, req.charge)
         rec = self._receipt(req, via)
         self._log({"event": "approve", "via": via, "request_id": req.request_id, "job": req.job_id,
                    "action": req.summary, "level": req.level, "receipt": rec["receipt"], "result": "approved"})
@@ -871,7 +1011,7 @@ class TaraCore:
         with self._cv:
             self._expire_locked()
             live = [r for r in self._requests.values() if r.status == "pending" and r.level == "confirm"
-                    and (request_id is None or r.request_id == request_id)]
+                    and not r.device_only and (request_id is None or r.request_id == request_id)]
             if not live:
                 return {"ok": False, "reason": "nothing waiting that a spoken yes can approve"}
             return self._approved(live[0], via)
@@ -889,6 +1029,10 @@ class TaraCore:
                 return {"ok": False, "reason": "no approval is pending"}
             match = next((r for r in live if hmac.compare_digest(r.code, code) or
                           (r.code2 and hmac.compare_digest(r.code2, code))), None)
+            if match is not None and match.device_only:
+                self._log({"event": "code_rejected", "via": via, "requests": [match.request_id],
+                           "result": "this request needs the approval device"})
+                return {"ok": False, "reason": "this action can only be approved on the approval device"}
             if match is not None and match.level == "two_person":
                 which = "1" if hmac.compare_digest(match.code, code) else "2"
                 match.approved_by = tuple(sorted(set(match.approved_by) | {which}))
@@ -947,6 +1091,8 @@ class TaraCore:
                 return {"ok": False, "reason": "fingerprint not recognized", "attempts_left": left,
                         "locked": bool(locked)}
             req = live[0]
+            if req.device_only:
+                return {"ok": False, "reason": "this action can only be approved on the approval device"}
             if req.level == "two_person":
                 second = re.sub(r"\D", "", self._secret("second_finger.txt"))
                 which = "2" if (second and str(fid) == second) else "1"

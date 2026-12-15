@@ -1,6 +1,6 @@
 name: tests
 
-# Runs TARA's security test suite on every push and pull request.
+# Runs TARA's full security test suite on Linux, macOS and Windows on every push and pull request.
 on:
   push:
     branches: [main]
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12"]
 
     steps:
@@ -27,6 +27,11 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Set up Node.js (for the JavaScript parity tests)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -35,8 +40,23 @@ jobs:
       - name: Verify core dependencies import
         run: python -c "import yaml, cryptography; print('deps OK')"
 
-      - name: Run the security test suite (213 scenarios)
+      - name: Original security suite (tests/test_tara.py)
         run: python tests/test_tara.py
+
+      - name: Advanced controls (delegation, revocation, receipts, devices, MCP gateway, ...)
+        run: python tests/test_advanced.py
+
+      - name: Concurrency (simultaneous requests against limits and single-use grants)
+        run: python tests/test_concurrency.py
+
+      - name: Time-of-check / time-of-use (target changes before execution)
+        run: python tests/test_toctou.py
+
+      - name: Python / JavaScript engine parity (40 vectors)
+        run: python tests/test_parity.py
+
+      - name: MCP config bypass checker
+        run: python tests/test_mcp_config.py
 
       - name: Run the allow/deny demonstration
         run: python examples/demo.py

@@ -1,0 +1,60 @@
+{
+  "authorize_allow": {
+    "n": 500,
+    "median_ms": 1.67,
+    "p95_ms": 2.621,
+    "max_ms": 4.792
+  },
+  "authorize_needs_approval": {
+    "n": 300,
+    "median_ms": 1.794,
+    "p95_ms": 2.541,
+    "max_ms": 3.481
+  },
+  "consume_execution_bound": {
+    "n": 300,
+    "median_ms": 2.271,
+    "p95_ms": 2.966,
+    "max_ms": 3.803
+  },
+  "approve_round_trip_machine_time": {
+    "n": 200,
+    "median_ms": 8.307,
+    "p95_ms": 11.5,
+    "max_ms": 17.276
+  },
+  "concurrent_authorize": {
+    "threads": 8,
+    "requests": 2000,
+    "seconds": 3.552,
+    "per_second": 563.0
+  },
+  "audit_verify": {
+    "entries": 2301,
+    "ok": true,
+    "seconds": 0.387,
+    "entries_per_second": 5943.0
+  },
+  "mcp_gateway": {
+    "direct": {
+      "n": 200,
+      "median_ms": 0.505,
+      "p95_ms": 0.739,
+      "max_ms": 74.732
+    },
+    "through_gateway": {
+      "n": 200,
+      "median_ms": 3.815,
+      "p95_ms": 5.601,
+      "max_ms": 57.248
+    },
+    "added_median_ms": 3.31
+  },
+  "environment": {
+    "python": "3.12.6",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel",
+    "date_utc": "2026-12-06T20:53:48Z"
+  }
+}

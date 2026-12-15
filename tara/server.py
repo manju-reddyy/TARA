@@ -17,7 +17,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import risk_agent
 from core import AUDIT_PATH, PORT, TaraCore, load_secret
 
-BRIDGE_ROUTES = ("/pending", "/approve", "/approve_fingerprint", "/deny", "/confirm", "/freeze", "/emergency", "/receipt", "/speaker")
+BRIDGE_ROUTES = ("/pending", "/approve", "/approve_fingerprint", "/deny", "/confirm", "/freeze", "/emergency", "/receipt", "/speaker",
+                 "/revoke", "/contain", "/lease", "/end_lease", "/device_challenge", "/approve_device", "/execution")
+# Agent-side and unauthenticated: /authorize, /wait, /consume, /observe, and /delegate (which can only
+# NARROW an existing agent's authority). Enrolling devices, registering root agents and releasing a
+# containment are not HTTP routes at all: they happen only in the approval window on the laptop.
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -55,12 +59,13 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/authorize":
                 r = c.authorize(data.get("job_id", "unknown"), data.get("session_id", ""),
                                 data.get("agent", "claude-code"), data["tool_name"],
-                                data.get("tool_input") or {}, data.get("cwd"), data.get("task", ""))
+                                data.get("tool_input") or {}, data.get("cwd"), data.get("task", ""),
+                                data.get("target_state"))
             elif route == "/wait":
                 r = c.wait(data["request_id"], min(float(data.get("timeout", 25)), 30))
             elif route == "/consume":
                 r = c.consume(data.get("grant", ""), data.get("session_id", ""), data["tool_name"],
-                              data.get("tool_input") or {})
+                              data.get("tool_input") or {}, data.get("target_state"))
             elif route == "/pending":
                 r = {"pending": c.pending_public(data.get("job_id"))}
             elif route == "/approve":
@@ -81,6 +86,23 @@ class Handler(BaseHTTPRequestHandler):
                 r = c.declare_emergency(str(data.get("situation", "emergency"))[:200], via="voice")
             elif route == "/receipt":
                 r = c.verify_receipt(str(data.get("receipt", "")))
+            elif route == "/delegate":      # can only hand a sub-agent a subset of the parent's authority
+                r = c.delegate(data["parent"], data["child"], data.get("tools") or [], data.get("budget"),
+                               data.get("minutes"))
+            elif route == "/revoke":
+                r = c.revoke(data["kind"], data["value"], str(data.get("reason", "revoked"))[:200], via="voice")
+            elif route == "/contain":
+                r = c.contain(data["kind"], data["value"], str(data.get("reason", "contained"))[:200], via="voice")
+            elif route == "/lease":
+                r = c.grant_lease(data["job_id"], data.get("tools") or [], float(data.get("minutes", 15)), via="voice")
+            elif route == "/end_lease":
+                r = c.end_lease(data["lease"], via="voice")
+            elif route == "/device_challenge":
+                r = c.device_challenge(data["request_id"])
+            elif route == "/approve_device":
+                r = c.approve_device(data["device_id"], data["request_id"], data.get("signature", ""))
+            elif route == "/execution":
+                r = c.verify_execution(str(data.get("exec_id", "")))
             elif route == "/speaker":       # voice-identity verdict from the bridge
                 r = c.set_speaker(data.get("enrolled"), data.get("known"), data.get("name"),
                                   data.get("score"))
@@ -112,6 +134,7 @@ class ApprovalWindow:
         self._rows = {}
         self._frozen_shown = False
         self._sig = []
+        self._contained = []
         self._rebuild({})
         self.root.after(300, self.refresh)
 
@@ -131,6 +154,14 @@ class ApprovalWindow:
             tk.Button(box, text="Unfreeze", command=lambda: self.core.unfreeze("laptop-window"),
                       bg="#2a5a2a", fg=self.FG, relief="flat", padx=14).pack(anchor="e")
             return
+        for s in self.core.contained_scopes():
+            box = tk.Frame(self.body, bg="#5a2a2a", padx=14, pady=8)
+            box.pack(fill="x", pady=4)
+            what = "CONTAINED" if s.get("contained") else "REVOKED"
+            tk.Label(box, text=f"{what} {s['kind']} '{s['value']}': {s.get('reason', '')}", bg="#5a2a2a",
+                     fg=self.FG, font=("Segoe UI", 10, "bold"), wraplength=480, justify="left").pack(side="left")
+            tk.Button(box, text="Release", relief="flat", bg="#2a5a2a", fg=self.FG, padx=10,
+                      command=lambda s=s: self.core.release(s["kind"], s["value"], "laptop-window")).pack(side="right")
         if not reqs:
             tk.Label(self.body, text="No pending approvals.\n\nRisky actions will appear here with a one-time "
                      "code.\nSay the code to your board to approve, or say \"deny\".",
@@ -180,8 +211,9 @@ class ApprovalWindow:
             self.log.config(text=self.core.alerts.popleft())
             self._alert()
         sig = sorted((k, v["approved_by"]) for k, v in reqs.items())
-        if set(reqs) != set(self._rows) or bool(self.core.frozen()) != self._frozen_shown or sig != self._sig:
-            self._sig = sig
+        contained = sorted((s["kind"], s["value"]) for s in self.core.contained_scopes())
+        if set(reqs) != set(self._rows) or bool(self.core.frozen()) != self._frozen_shown or sig != self._sig                 or contained != self._contained:
+            self._sig, self._contained = sig, contained
             new = set(reqs) - set(self._rows)
             self._rebuild(reqs)
             if new:
