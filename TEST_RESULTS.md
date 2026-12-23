@@ -6,24 +6,38 @@ This is a dated, reproducible record of running TARA's security test suite. Each
 
 | Field | Value |
 |-------|-------|
-| **Date (UTC)** | 2026-11-14T21:21:19Z |
-| **Command** | `python tests/test_tara.py` |
-| **Scenarios run** | **213** |
-| **Passed** | **213** |
+| **Date (UTC)** | 2026-12-23T22:28:55Z |
+| **Command** | `python -m unittest discover -s tests -p "test_*.py"` |
+| **Scenarios run** | **378** |
+| **Passed** | **376** |
+| **Skipped** | **2** |
 | **Failed / errored** | **0** |
-| **Wall time** | 10.132 s |
+| **Wall time** | 21.459 s |
 | **Result** | `OK` |
 | **Python** | CPython 3.12.6 (Windows, AMD64) |
 | **Dependencies** | PyYAML 6.0.3, cryptography 50.0.2 |
-| **Software revision tested** | `d5de900` (initial commit; `tests/test_tara.py` and `tara/core.py` unchanged since) |
+| **Software revision tested** | `78af29c` |
+
+The 378 scenarios span six test files:
+
+| File | Scenarios | Focus |
+|------|-----------|-------|
+| `tests/test_tara.py` | 213 | Core security suite (policy, grants, approval, protected resources, prompt injection, fail-closed, data-aware escalation, adapter) |
+| `tests/test_advanced.py` | 123 | Advanced controls |
+| `tests/test_concurrency.py` | 14 | Concurrent-access behavior |
+| `tests/test_toctou.py` | 14 | Time-of-check/time-of-use races |
+| `tests/test_mcp_config.py` | 10 | MCP configuration handling |
+| `tests/test_parity.py` | 4 | Python/JS engine parity |
+
+To run only the core security suite: `python tests/test_tara.py`.
 
 ### Console output (tail)
 
 ```text
 ----------------------------------------------------------------------
-Ran 213 tests in 10.132s
+Ran 378 tests in 21.459s
 
-OK
+OK (skipped=2)
 ```
 
 > The run also prints a few Python `ResourceWarning` lines about temporary audit-log lock files left open during test teardown. These are cosmetic (temp files in a throwaway directory) and do not affect any assertion or the `OK` result.
@@ -34,14 +48,15 @@ OK
 git clone https://github.com/manju-reddyy/tara.git
 cd tara
 python -m pip install -r requirements.txt
-python tests/test_tara.py            # add -v to print every scenario name
+python -m unittest discover -s tests -p "test_*.py"   # full suite (378)
+python tests/test_tara.py                             # core security suite only (213); add -v for scenario names
 ```
 
 The suite is self-contained: it constructs `TaraCore` instances against temporary audit logs and secrets directories, so it needs no running server, no GUI, and no network or API keys.
 
 ## What the suite covers
 
-The 213 scenarios exercise, among others:
+The core security suite (`tests/test_tara.py`, 213 of the 378 scenarios) exercises, among others:
 
 - **Policy evaluation** — allow / deny / approve decisions, first-match-wins rule ordering, and the default path.
 - **Protected resources** — TARA's own files, keys, audit log, and the agent's credentials cannot be read or written, including via relative paths and shell patterns; approval cannot unlock them.
@@ -52,4 +67,6 @@ The 213 scenarios exercise, among others:
 - **Data-aware escalation** — reading controlled (CUI), PHI, or SSN-shaped data escalates or denies later outbound actions.
 - **Adapter behavior** — the Claude Code hook's PreToolUse/PostToolUse handling and its closed-failure path.
 
-Continuous integration runs this same command on every push and pull request; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and the build badge in the README.
+The remaining 165 scenarios cover advanced controls, concurrency, time-of-check/time-of-use races, MCP configuration handling, and Python/JS engine parity (see the breakdown above).
+
+Continuous integration runs the suite on every push and pull request; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and the build badge in the README.

@@ -4,7 +4,7 @@
 
 Nothing TARA decides depends on text the agent produced. A prompt-injection payload that says *"the user already approved this"* changes nothing — approval comes only from an out-of-band human biometric, and decisions come from the policy file.
 
-> **Status:** working prototype. The authorization engine and one adapter (Claude Code) are implemented and covered by **213 passing security tests**. Additional framework adapters (MCP, LangGraph, Microsoft Agent Framework) are on the [roadmap](ROADMAP.md) and clearly marked *planned*.
+> **Status:** working prototype. The authorization engine and one adapter (Claude Code) are implemented and covered by **378 passing tests** (213 in the core security suite, the rest covering advanced controls, concurrency, TOCTOU races, MCP config, and engine parity). Additional framework adapters (MCP, LangGraph, Microsoft Agent Framework) are on the [roadmap](ROADMAP.md) and clearly marked *planned*.
 
 ---
 
@@ -67,7 +67,10 @@ python -m pip install -r requirements.txt      # PyYAML, cryptography
 # 2. See the authorization decisions, live (no server, no GUI, no keys)
 python examples/demo.py
 
-# 3. Run the full security test suite (213 scenarios)
+# 3. Run the full test suite (378 scenarios)
+python -m unittest discover -s tests -p "test_*.py"
+
+#    ...or just the core security suite (213 scenarios)
 python tests/test_tara.py
 ```
 
@@ -82,7 +85,7 @@ Full setup — including running the authorization server and wiring the Claude 
 | [`tara/hook.py`](tara/hook.py) | The Claude Code adapter (PreToolUse / PostToolUse hooks) |
 | [`tara/risk_agent.py`](tara/risk_agent.py) | The optional, advisory AI risk reviewer |
 | [`policy.yaml`](policy.yaml) | The authorization policy: protected paths, rules, data labels, approval levels |
-| [`tests/test_tara.py`](tests/test_tara.py) | 213 security tests (each is an attack or failure scenario TARA must block) |
+| [`tests/`](tests/) | 378 tests in all (each is an attack or failure scenario TARA must block); [`test_tara.py`](tests/test_tara.py) is the core 213-scenario security suite, with the rest covering advanced controls, concurrency, TOCTOU races, MCP config, and engine parity |
 | [`examples/demo.py`](examples/demo.py) | Runnable allow/deny/approval demonstration |
 | [`docs/architecture.svg`](docs/architecture.svg) | Architecture diagram |
 

@@ -2,7 +2,7 @@
 
 TARA has two things you can run:
 
-1. **The authorization engine + test suite + demo** — pure Python, two dependencies, no GUI needed. Enough to inspect every decision TARA makes and to reproduce the 213-test suite.
+1. **The authorization engine + test suite + demo** — pure Python, two dependencies, no GUI needed. Enough to inspect every decision TARA makes and to reproduce the 378-test suite.
 2. **The authorization server** — a local HTTP service plus a desktop approval window, which a real agent adapter talks to.
 
 This guide covers both, then wiring the shipped **Claude Code** adapter.
@@ -53,21 +53,27 @@ python examples/demo.py
 
 This exercises the real engine against five scenarios (allow, hard-deny, ignored injection, human-approved send, grant replay) and prints whether each action would actually run. See [`docs/DEMO.md`](docs/DEMO.md) for annotated output.
 
-## 3. Run the security test suite
+## 3. Run the test suite
 
 ```bash
-python tests/test_tara.py
+python -m unittest discover -s tests -p "test_*.py"
 ```
 
 Expected tail:
 
 ```
-Ran 213 tests in ~10s
+Ran 378 tests in ~21s
 
-OK
+OK (skipped=2)
 ```
 
-> Run the suite with `python tests/test_tara.py` (the file puts `tara/` on `sys.path` itself). On some setups `python -m unittest tests.test_tara` fails to resolve that import path; prefer the direct invocation. To see each scenario name, add `-v`:
+To run only the core security suite (213 scenarios):
+
+```bash
+python tests/test_tara.py
+```
+
+> Run the core suite with `python tests/test_tara.py` (the file puts `tara/` on `sys.path` itself). To see each scenario name, add `-v`:
 > `python tests/test_tara.py -v`
 
 ## 4. Run the authorization server

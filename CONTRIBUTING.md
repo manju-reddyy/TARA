@@ -15,8 +15,9 @@ Thanks for your interest in TARA. It is an independently developed research prot
 git clone https://github.com/manju-reddyy/tara.git
 cd tara
 python -m pip install -r requirements.txt
-python tests/test_tara.py      # 213 tests should pass
-python examples/demo.py        # see decisions live
+python -m unittest discover -s tests -p "test_*.py"   # full suite, 378 tests should pass
+python tests/test_tara.py                             # core security suite only (213)
+python examples/demo.py                               # see decisions live
 ```
 
 See [INSTALL.md](INSTALL.md) for the full setup, including running the server and wiring the Claude Code adapter.

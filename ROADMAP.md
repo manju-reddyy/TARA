@@ -1,6 +1,6 @@
 # Roadmap
 
-TARA is a working prototype today: the authorization engine and one adapter (Claude Code) are implemented and covered by 213 passing security tests. This roadmap lists what exists, what is next, and what is planned. Items marked **planned** are not yet implemented.
+TARA is a working prototype today: the authorization engine and one adapter (Claude Code) are implemented and covered by 378 passing tests. This roadmap lists what exists, what is next, and what is planned. Items marked **planned** are not yet implemented.
 
 ## Implemented (today)
 
@@ -8,7 +8,7 @@ TARA is a working prototype today: the authorization engine and one adapter (Cla
 - **Local server** (`tara/server.py`) — `127.0.0.1:8765` HTTP API (`/authorize`, `/wait`, `/consume`, `/observe`, `/pubkey`) and a desktop approval window.
 - **Claude Code adapter** (`tara/hook.py`) — PreToolUse / PostToolUse hooks; fails closed.
 - **Advisory AI risk agent** (`tara/risk_agent.py`) — optional, never overrides policy.
-- **213-scenario security test suite** (`tests/test_tara.py`) and a runnable demo (`examples/demo.py`).
+- **378-scenario test suite** across `tests/` — the core 213-scenario security suite (`tests/test_tara.py`) plus advanced controls, concurrency, TOCTOU, MCP config, and engine parity — and a runnable demo (`examples/demo.py`).
 
 ## Recommended next
 
