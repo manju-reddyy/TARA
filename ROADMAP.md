@@ -1,6 +1,6 @@
 # Roadmap
 
-TARA is a working prototype today: the authorization engine and one adapter (Claude Code) are implemented and covered by 378 passing tests. This roadmap lists what exists, what is next, and what is planned. Items marked **planned** are not yet implemented.
+TARA is a working prototype today: the authorization engine, the Claude Code adapter, and the MCP gateway are implemented, with experimental LangGraph and Microsoft Agent Framework adapters, all covered by 389 passing tests on Linux, macOS, and Windows. This roadmap lists what exists, what is next, and what is planned. Items marked **planned** are not yet implemented.
 
 ## Implemented (today)
 
@@ -12,22 +12,22 @@ TARA is a working prototype today: the authorization engine and one adapter (Cla
 
 ## Recommended next
 
-- [ ] **Continuous integration** — GitHub Actions runs the suite on every push/PR. *(Workflow added in [`.github/workflows/ci.yml`](.github/workflows/ci.yml); badge in the README.)*
+- [x] **Continuous integration** — GitHub Actions runs the full suite on every push/PR across Linux, macOS, and Windows on Python 3.10–3.12 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 - [ ] **Contributor on-ramp** — issue templates and [CONTRIBUTING.md](CONTRIBUTING.md). *(Added.)*
 - [ ] **Versioned releases** — tagged, reproducible releases with notes. First tag: `v0.1.0` (see [CHANGELOG.md](CHANGELOG.md)).
-- [ ] Linux/macOS CI coverage in addition to the primary Windows development target.
+- [x] Linux/macOS CI coverage in addition to the primary Windows development target.
 
 ## Planned expansion
 
-### Framework adapters (planned)
+### Framework adapters
 
-The engine is model-agnostic and authorizes on `(tool_name, tool_input)`; onboarding a framework means writing a thin adapter, as the Claude Code hook demonstrates. Planned adapters:
+The engine is model-agnostic and authorizes on `(tool_name, tool_input)`; onboarding a framework means writing a thin adapter whose only framework-specific job is to extract `(tool_name, tool_input)` from that framework's native tool-call object. Adapters live in [`tara/adapters/`](tara/adapters/).
 
-- [ ] **MCP (Model Context Protocol)** — gate tool invocations flowing through an MCP server/proxy.
-- [ ] **LangGraph** — authorize tool/node execution within a LangGraph agent.
-- [ ] **Microsoft Agent Framework** — authorize actions in Microsoft's agent runtime.
+- [x] **MCP (Model Context Protocol)** — gate tool invocations flowing through an MCP server/proxy ([`tara/mcp_gateway.py`](tara/mcp_gateway.py); extraction contract in [`tara/adapters/mcp.py`](tara/adapters/mcp.py)). Any MCP-speaking framework is gated with no per-framework code.
+- [x] **LangGraph / LangChain** *(experimental)* — [`tara/adapters/langgraph.py`](tara/adapters/langgraph.py): extracts the `ToolCall` and authorizes via a `wrap_tool_call` middleware.
+- [x] **Microsoft Agent Framework** *(experimental)* — [`tara/adapters/agent_framework.py`](tara/adapters/agent_framework.py): a function-invocation middleware that authorizes each call.
 
-Each will ship with its own tests and will be marked experimental until it reaches parity with the Claude Code adapter.
+All four adapters share one extraction contract, proven equivalent by [`tests/test_cross_framework.py`](tests/test_cross_framework.py): the same scenarios, delivered through each framework's native tool-call object, reduce to the same `(tool_name, tool_input)` and the same policy decision. The LangGraph and Microsoft adapters are marked **experimental**: their extraction and enforcement mapping are covered by the parity tests, but they have not yet been validated end-to-end in a live multi-agent deployment.
 
 ### Distribution (planned)
 

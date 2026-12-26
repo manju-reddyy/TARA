@@ -55,6 +55,9 @@ jobs:
       - name: Python / JavaScript engine parity (40 vectors)
         run: python tests/test_parity.py
 
+      - name: Cross-framework parity (Claude Code, LangGraph, MS Agent Framework, MCP)
+        run: python tests/test_cross_framework.py
+
       - name: MCP config bypass checker
         run: python tests/test_mcp_config.py
 
