@@ -6,19 +6,21 @@ This is a dated, reproducible record of running TARA's security test suite. Each
 
 | Field | Value |
 |-------|-------|
-| **Date (UTC)** | 2026-12-23T22:28:55Z |
+| **Date (UTC)** | 2026-12-26T20:58:28Z |
 | **Command** | `python -m unittest discover -s tests -p "test_*.py"` |
-| **Scenarios run** | **378** |
-| **Passed** | **376** |
+| **Scenarios run** | **389** |
+| **Passed** | **387** |
 | **Skipped** | **2** |
 | **Failed / errored** | **0** |
-| **Wall time** | 21.459 s |
+| **Wall time** | 22.342 s |
 | **Result** | `OK` |
 | **Python** | CPython 3.12.6 (Windows, AMD64) |
 | **Dependencies** | PyYAML 6.0.3, cryptography 50.0.2 |
-| **Software revision tested** | `78af29c` |
+| **Software revision tested** | `b8f2047` |
 
-The 378 scenarios span six test files:
+The same suite also runs in CI on Linux, macOS, and Windows (Python 3.10–3.12); see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
+The 389 scenarios span seven test files:
 
 | File | Scenarios | Focus |
 |------|-----------|-------|
@@ -28,6 +30,7 @@ The 378 scenarios span six test files:
 | `tests/test_toctou.py` | 14 | Time-of-check/time-of-use races |
 | `tests/test_mcp_config.py` | 10 | MCP configuration handling |
 | `tests/test_parity.py` | 4 | Python/JS engine parity |
+| `tests/test_cross_framework.py` | 11 | Cross-framework parity — the same scenario through Claude Code, MCP, LangGraph, and the Microsoft Agent Framework yields the same decision |
 
 To run only the core security suite: `python tests/test_tara.py`.
 
@@ -35,7 +38,7 @@ To run only the core security suite: `python tests/test_tara.py`.
 
 ```text
 ----------------------------------------------------------------------
-Ran 378 tests in 21.459s
+Ran 389 tests in 22.342s
 
 OK (skipped=2)
 ```
@@ -48,7 +51,7 @@ OK (skipped=2)
 git clone https://github.com/manju-reddyy/tara.git
 cd tara
 python -m pip install -r requirements.txt
-python -m unittest discover -s tests -p "test_*.py"   # full suite (378)
+python -m unittest discover -s tests -p "test_*.py"   # full suite (389)
 python tests/test_tara.py                             # core security suite only (213); add -v for scenario names
 ```
 
@@ -56,7 +59,7 @@ The suite is self-contained: it constructs `TaraCore` instances against temporar
 
 ## What the suite covers
 
-The core security suite (`tests/test_tara.py`, 213 of the 378 scenarios) exercises, among others:
+The core security suite (`tests/test_tara.py`, 213 of the 389 scenarios) exercises, among others:
 
 - **Policy evaluation** — allow / deny / approve decisions, first-match-wins rule ordering, and the default path.
 - **Protected resources** — TARA's own files, keys, audit log, and the agent's credentials cannot be read or written, including via relative paths and shell patterns; approval cannot unlock them.
@@ -67,6 +70,6 @@ The core security suite (`tests/test_tara.py`, 213 of the 378 scenarios) exercis
 - **Data-aware escalation** — reading controlled (CUI), PHI, or SSN-shaped data escalates or denies later outbound actions.
 - **Adapter behavior** — the Claude Code hook's PreToolUse/PostToolUse handling and its closed-failure path.
 
-The remaining 165 scenarios cover advanced controls, concurrency, time-of-check/time-of-use races, MCP configuration handling, and Python/JS engine parity (see the breakdown above).
+The remaining 176 scenarios cover advanced controls, concurrency, time-of-check/time-of-use races, MCP configuration handling, Python/JS engine parity, and cross-framework parity (see the breakdown above).
 
-Continuous integration runs the suite on every push and pull request; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and the build badge in the README.
+Continuous integration runs the suite on Linux, macOS, and Windows (Python 3.10–3.12) on every push and pull request; see [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and the build badge in the README.

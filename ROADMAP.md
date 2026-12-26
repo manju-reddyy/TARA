@@ -8,7 +8,7 @@ TARA is a working prototype today: the authorization engine, the Claude Code ada
 - **Local server** (`tara/server.py`) — `127.0.0.1:8765` HTTP API (`/authorize`, `/wait`, `/consume`, `/observe`, `/pubkey`) and a desktop approval window.
 - **Claude Code adapter** (`tara/hook.py`) — PreToolUse / PostToolUse hooks; fails closed.
 - **Advisory AI risk agent** (`tara/risk_agent.py`) — optional, never overrides policy.
-- **378-scenario test suite** across `tests/` — the core 213-scenario security suite (`tests/test_tara.py`) plus advanced controls, concurrency, TOCTOU, MCP config, and engine parity — and a runnable demo (`examples/demo.py`).
+- **389-scenario test suite** across `tests/` — the core 213-scenario security suite (`tests/test_tara.py`) plus advanced controls, concurrency, TOCTOU, MCP config, engine parity, and cross-framework parity (`tests/test_cross_framework.py`) — and a runnable demo (`examples/demo.py`).
 
 ## Recommended next
 
