@@ -2,7 +2,7 @@
 
 TARA has two things you can run:
 
-1. **The authorization engine + test suite + demo** — pure Python, two dependencies, no GUI needed. Enough to inspect every decision TARA makes and to reproduce the 378-test suite.
+1. **The authorization engine + test suite + demo** — pure Python, two dependencies, no GUI needed. Enough to inspect every decision TARA makes and to reproduce the 389-test suite.
 2. **The authorization server** — a local HTTP service plus a desktop approval window, which a real agent adapter talks to.
 
 This guide covers both, then wiring the shipped **Claude Code** adapter.
@@ -62,7 +62,7 @@ python -m unittest discover -s tests -p "test_*.py"
 Expected tail:
 
 ```
-Ran 378 tests in ~21s
+Ran 389 tests in ~22s
 
 OK (skipped=2)
 ```
