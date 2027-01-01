@@ -183,7 +183,7 @@
 
 <main class="wrap">
   <section class="hero" style="border-top:none">
-    <p class="eyebrow">Open source · Apache-2.0 · 378 tests passing</p>
+    <p class="eyebrow">Open source · Apache-2.0 · 391 tests passing</p>
     <h1>Add an authorization layer to your AI agent.</h1>
     <p class="lede">TARA sits between an autonomous agent and the actions it can take, and lets <b>only authorized actions</b> through. Consequential ones are blocked until a human approves them with a <b>biometric the agent never sees</b>. It fails closed.</p>
     <div class="cta">
@@ -361,7 +361,7 @@ cd TARA
 python -m pip install -r requirements.txt   # PyYAML, cryptography
 
 python examples/demo.py       # see allow / deny / approval, live
-python -m unittest discover -s tests -p "test_*.py"   # full suite, 378 tests
+python -m unittest discover -s tests -p "test_*.py"   # full suite, 391 tests
 python tests/test_tara.py     # core security suite only (213)
 python tara/server.py         # the authorization server + approval window</pre></div>
     <p class="sub" style="margin-top:18px">Then point Claude Code's hooks at TARA so every tool call is authorized first:</p>
