@@ -61,5 +61,8 @@ jobs:
       - name: MCP config bypass checker
         run: python tests/test_mcp_config.py
 
+      - name: Fail-closed defaults (unlisted action, rate-limit overflow)
+        run: python tests/test_fail_closed.py
+
       - name: Run the allow/deny demonstration
         run: python examples/demo.py
